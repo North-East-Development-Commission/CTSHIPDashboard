@@ -1,0 +1,44 @@
+@model ReportEncounter
+@{
+    ViewData["Title"] = "Report encounter details";
+    var fields = new (string Label, string? Value)[]
+    {
+        ("HMO", ViewData["HmoName"] as string), ("Facility", Model.Provider?.Name),
+        ("Facility code", Model.Provider?.Code), ("Level", Model.EncounterLevel),
+        ("State", Model.State), ("LGA", Model.LGA),
+        ("Chief complaint", Model.ChiefComplaint), ("Diagnosis", Model.Diagnosis),
+        ("Treatment given", Model.TreatmentGiven), ("Reason for encounter", Model.ReasonForEncounter),
+        ("Service setting", Model.ServiceSetting), ("Services provided", Model.ServicesProvided),
+        ("Patient outcome", Model.PatientOutcome), ("Notes", Model.Notes),
+        ("Medicines", Model.Medicines), ("Dosages", Model.MedicineDosages),
+        ("Quantities", Model.MedicineQuantities), ("Referral hospital", Model.ReferralHospital),
+        ("Referral reason", Model.ReferralReason), ("Referral priority", Model.ReferralPriority),
+        ("Referral reference", Model.ReferralReference)
+    };
+}
+<div class="container py-4">
+    <partial name="_EncounterNavigation" />
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3">Report encounter details</h1>
+            <div class="text-muted">Enrolment number @Model.EnrollmentNumber · @Model.VisitDate.ToString("dd MMM yyyy HH:mm")</div>
+        </div>
+        <a asp-action="Indicators" asp-route-providerId="@Model.ProviderId" asp-route-kpiMonth="@ViewBag.Month"
+           class="btn btn-success">Facility indicators for @Model.VisitDate.ToString("MMMM yyyy")</a>
+    </div>
+    <dl class="row mx-0 border rounded bg-white p-3">
+        @foreach (var field in fields.Where(f => !string.IsNullOrWhiteSpace(f.Value)))
+        {
+            <div class="col-md-6 col-lg-4 py-2">
+                <dt class="small text-muted">@field.Label</dt>
+                <dd class="text-break mb-0" style="white-space: pre-line">@field.Value</dd>
+            </div>
+        }
+    </dl>
+    <a asp-action="Index" asp-route-providerId="@Model.ProviderId" asp-route-kpiMonth="@ViewBag.Month"
+       class="btn btn-outline-secondary">Back to reports</a>
+    @if (ReportEncounterAccess.CanManage(User))
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">Edit report</a>
+    }
+</div>

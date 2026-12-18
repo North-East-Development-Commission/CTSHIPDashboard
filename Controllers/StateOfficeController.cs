@@ -1833,7 +1833,7 @@ public class StateOfficeController : Controller
             .AsNoTracking()
             .Where(x => x.ProviderId == providerId && x.State == state);
 
-        IQueryable<Encounter> monthlyEncounters = _context.Encounters
+        var monthlyEncounters = _context.VisitMetrics
             .AsNoTracking()
             .Where(x => x.ProviderId == providerId
                 && x.VisitDate >= monthStart
@@ -1856,12 +1856,7 @@ public class StateOfficeController : Controller
                     || x.FromProviderName == facility.Name));
 
         int totalEncounters = await monthlyEncounters.CountAsync(cancellationToken);
-        int serviceUtilization = await _context.EncounterServices
-            .AsNoTracking()
-            .Where(x => x.Encounter != null
-                && x.Encounter.ProviderId == providerId
-                && x.Encounter.VisitDate >= monthStart
-                && x.Encounter.VisitDate < nextMonth)
+        int serviceUtilization = await _context.ServicesFor(monthlyEncounters)
             .CountAsync(cancellationToken);
 
         int totalReferrals = await monthlyReferrals.CountAsync(cancellationToken);
@@ -1970,7 +1965,7 @@ public class StateOfficeController : Controller
                 x.HmoCode == hmoCode || x.HmoName == hmoName);
         }
 
-        IQueryable<Encounter> monthlyEncounters = _context.Encounters
+        var monthlyEncounters = _context.VisitMetrics
             .AsNoTracking()
             .Where(x => x.ProviderId == providerId
                 && x.VisitDate >= monthStart
@@ -2020,12 +2015,7 @@ public class StateOfficeController : Controller
                 .Select(x => x.EnrolleeId)
                 .Distinct()
                 .CountAsync(cancellationToken),
-            ServiceUtilization = await _context.EncounterServices
-                .AsNoTracking()
-                .Where(x => x.Encounter != null
-                    && x.Encounter.ProviderId == providerId
-                    && x.Encounter.VisitDate >= monthStart
-                    && x.Encounter.VisitDate < nextMonth)
+            ServiceUtilization = await _context.ServicesFor(monthlyEncounters)
                 .CountAsync(cancellationToken),
             TotalReferrals = totalReferrals,
             CompletedReferrals = completedReferrals,

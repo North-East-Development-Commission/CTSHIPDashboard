@@ -1,0 +1,31 @@
+@model ReportEncounter
+@{
+    ViewData["Title"] = Model.Id == 0 ? "New report encounter" : "Edit report encounter";
+    var lgas = NorthEastLocationData.GetLgas(Model.State).Append(Model.Provider!.LGA)
+        .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x);
+}
+<div class="container py-4">
+    <h1 class="h3">@ViewData["Title"]</h1>
+    <p>@Model.Provider.Name · @Model.State · @Model.EncounterLevel</p>
+    <form asp-action="Save" method="post" class="card card-body">
+        <input asp-for="Id" type="hidden" />
+        <input asp-for="ProviderId" type="hidden" />
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <div class="row g-3">
+            <div class="col-md-4"><label asp-for="EnrollmentNumber">Enrolment number</label><input asp-for="EnrollmentNumber" class="form-control" required /></div>
+            <div class="col-md-4"><label asp-for="VisitDate">Visit date and time</label><input asp-for="VisitDate" type="datetime-local" step="1" asp-format="{0:yyyy-MM-ddTHH:mm:ss}" class="form-control" required /></div>
+            <div class="col-md-4"><label asp-for="LGA">Local government area</label><select asp-for="LGA" asp-items="@(new SelectList(lgas))" class="form-select" required></select></div>
+            @foreach (var field in BulkEncounterUploadSchema.Headers("Secondary").Skip(2))
+            {
+                <div class="col-md-6">
+                    <label for="@field">@System.Text.RegularExpressions.Regex.Replace(field, "(?<!^)[A-Z]", " $0")</label>
+                    @Html.TextArea(field, null, 2, 40, new { @class = "form-control" })
+                </div>
+            }
+        </div>
+        <div class="mt-4">
+            <button class="btn btn-success">Save report</button>
+            <a class="btn btn-outline-secondary" asp-action="Index" asp-route-providerId="@Model.ProviderId">Cancel</a>
+        </div>
+    </form>
+</div>

@@ -42,7 +42,7 @@ namespace CTSHIPDashboard.Controllers
             DateTime startOfMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
             IQueryable<Enrollee> stateEnrollees = _context.Enrollees.Where(enrollee => enrollee.State == state);
             IQueryable<Provider> stateProviders = _context.Providers.Where(provider => provider.State == state);
-            IQueryable<Encounter> stateEncounters = _context.Encounters.Where(encounter => encounter.Enrollee != null && encounter.Enrollee.State == state);
+            var stateEncounters = _context.VisitMetrics.Where(e => e.State == state);
 
             SSHIADashboardViewModel model = new()
             {
@@ -59,13 +59,12 @@ namespace CTSHIPDashboard.Controllers
                     .Distinct()
                     .CountAsync(cancellationToken),
                 TotalEncounters = await stateEncounters.CountAsync(cancellationToken),
-                TotalVisits = await stateEncounters.CountAsync(cancellationToken),
+                TotalVisits = await stateEncounters.Select(e => new { e.EnrolleeId, e.VisitDate.Date }).Distinct().CountAsync(cancellationToken),
                 UniqueServiceUsers = await stateEncounters
                     .Select(encounter => encounter.EnrolleeId)
                     .Distinct()
                     .CountAsync(cancellationToken),
-                EncounterServicesRecorded = await _context.EncounterServices
-                    .CountAsync(service => service.Encounter != null && service.Encounter.Enrollee != null && service.Encounter.Enrollee.State == state, cancellationToken),
+                EncounterServicesRecorded = await _context.ServicesFor(stateEncounters).CountAsync(cancellationToken),
                 ComplaintMetrics = await ComplaintMetricsService.BuildAsync(
                     _context.Complaints.Where(complaint => complaint.State == state),
                     cancellationToken),
@@ -124,11 +123,8 @@ namespace CTSHIPDashboard.Controllers
             SSHIADashboardViewModel model,
             CancellationToken cancellationToken)
         {
-            List<ServiceFrequencyViewModel> services = await _context.EncounterServices
-                .AsNoTracking()
-                .Where(service => service.Encounter != null
-                    && service.Encounter.Enrollee != null
-                    && service.Encounter.Enrollee.State == state)
+            var stateEncounters = _context.VisitMetrics.Where(e => e.State == state);
+            List<ServiceFrequencyViewModel> services = await _context.ServicesFor(stateEncounters)
                 .GroupBy(service => new { service.ServiceName, service.ServiceSetting })
                 .Select(group => new ServiceFrequencyViewModel
                 {
@@ -144,9 +140,7 @@ namespace CTSHIPDashboard.Controllers
             int serviceBase = model.EncounterServicesRecorded;
             if (services.Count == 0)
             {
-                services = await _context.Encounters
-                    .AsNoTracking()
-                    .Where(encounter => encounter.Enrollee != null && encounter.Enrollee.State == state)
+                services = await stateEncounters
                     .GroupBy(encounter => encounter.ServiceSetting)
                     .Select(group => new ServiceFrequencyViewModel
                     {

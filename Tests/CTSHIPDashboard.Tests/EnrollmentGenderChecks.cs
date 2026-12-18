@@ -37,7 +37,7 @@ static class EnrollmentGenderChecks
 
         var matrix = await EncounterDemographicMatrixService.BuildAsync(
             db.Enrollees.Where(e => e.State == "Taraba"),
-            db.Encounters.Where(e => e.Enrollee!.State == "Taraba"), "Taraba");
+            db.VisitMetrics.Where(e => e.State == "Taraba"), "Taraba");
         foreach (string gender in new[] { "Male", "Female" })
         {
             var row = matrix.Rows.Single(r => r.Category == gender);

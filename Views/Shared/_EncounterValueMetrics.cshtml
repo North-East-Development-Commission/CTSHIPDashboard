@@ -1,0 +1,27 @@
+@model IReadOnlyList<CTSHIPDashboard.Models.ViewModels.EncounterValueMetricViewModel>
+
+<div class="row g-3 mb-4">
+    @foreach (var dimension in new[] { "Reason for encounter", "Service setting", "Patient outcome", "Medicine" })
+    {
+        <div class="col-xl-6">
+            <div class="card h-100">
+                <div class="card-header fw-bold">@dimension metrics</div>
+                <div class="table-responsive" style="max-height: 360px">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead><tr><th>@dimension</th><th>Encounters</th><th>Share of encounters</th></tr></thead>
+                        <tbody>
+                            @foreach (var metric in Model.Where(metric => metric.Dimension == dimension))
+                            {
+                                <tr><td>@metric.Value</td><td>@metric.Encounters.ToString("N0")</td><td>@metric.Percentage.ToString("N1")%</td></tr>
+                            }
+                            @if (!Model.Any(metric => metric.Dimension == dimension))
+                            {
+                                <tr><td colspan="3" class="text-muted">No recorded values yet.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>

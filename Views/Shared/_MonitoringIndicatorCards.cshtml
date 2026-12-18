@@ -84,3 +84,5 @@
     </div>
 </div>
 
+
+@await Component.InvokeAsync("FacilityIndicators", new { scope = new CTSHIPDashboard.Services.IndicatorScope(Model.SelectedState, Model.SelectedLga, Model.SelectedHmoId) })

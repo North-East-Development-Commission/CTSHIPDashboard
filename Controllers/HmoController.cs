@@ -2411,11 +2411,11 @@ public class HmoController : Controller
         ViewBag.TotalEnrollees = totalItems;
         ViewBag.ActiveEnrollees = await _context.Enrollees
             .CountAsync(e => e.HmoId == currentUser.HmoId && e.Status == "Active");
-        ViewBag.TotalEncounters = await _context.Enrollees
-            .Where(e => e.HmoId == currentUser.HmoId)
-            .SumAsync(e => e.Encounters.Count);
-                ViewBag.TotalVisits = ViewBag.TotalEncounters;
-ViewBag.TotalClaims = await _context.Enrollees
+        ViewData["IndicatorScope"] = new CTSHIPDashboard.Services.IndicatorScope(HmoId: currentUser.HmoId);
+        var dashboardVisits = _context.VisitMetrics.Where(e => e.HmoId == currentUser.HmoId);
+        ViewBag.TotalEncounters = await dashboardVisits.CountAsync();
+        ViewBag.TotalVisits = await dashboardVisits.Select(e => new { e.EnrolleeId, e.VisitDate.Date }).Distinct().CountAsync();
+        ViewBag.TotalClaims = await _context.Enrollees
             .Where(e => e.HmoId == currentUser.HmoId)
             .SumAsync(e => e.Claims.Count);
 

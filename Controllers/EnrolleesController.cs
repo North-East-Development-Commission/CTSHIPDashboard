@@ -1791,11 +1791,11 @@ public class EnrolleesController : Controller
         ViewBag.ActiveEnrollees = await _context.Enrollees
             .CountAsync(e => e.HmoId == currentHmoId && e.Status == "Active"
                 && (!dashboardProviderId.HasValue || e.ProviderId == dashboardProviderId));
-        ViewBag.TotalEncounters = await _context.Encounters
-            .CountAsync(e => e.Enrollee != null && e.Enrollee.HmoId == currentHmoId
-                && (!dashboardProviderId.HasValue || e.Enrollee.ProviderId == dashboardProviderId));
-                ViewBag.TotalVisits = ViewBag.TotalEncounters;
-ViewBag.TotalClaims = await _context.Claims
+        ViewData["IndicatorScope"] = new CTSHIPDashboard.Services.IndicatorScope(HmoId: currentHmoId, ProviderId: dashboardProviderId);
+        var dashboardVisits = _context.VisitMetrics.Where(e => e.HmoId == currentHmoId && (!dashboardProviderId.HasValue || e.ProviderId == dashboardProviderId));
+        ViewBag.TotalEncounters = await dashboardVisits.CountAsync();
+        ViewBag.TotalVisits = await dashboardVisits.Select(e => new { e.EnrolleeId, e.VisitDate.Date }).Distinct().CountAsync();
+        ViewBag.TotalClaims = await _context.Claims
             .CountAsync(e => e.HmoId == currentHmoId
                 && (!dashboardProviderId.HasValue || (e.Enrollee != null && e.Enrollee.ProviderId == dashboardProviderId)));
 

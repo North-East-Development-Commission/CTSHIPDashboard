@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Security.Claims;
 using CTSHIPDashboard.Controllers;
 using CTSHIPDashboard.Data;
@@ -20,6 +21,8 @@ internal static class PreviewHost
             WebRootPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
         });
         builder.WebHost.UseUrls("http://127.0.0.1:5098");
+        // Keep the isolated sample dashboard independent of the host's identity keys.
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddSingleton(database);
         builder.Services.AddIdentity<ApplicationUser, IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>();
         builder.Services.AddControllersWithViews().AddApplicationPart(typeof(HmoController).Assembly);

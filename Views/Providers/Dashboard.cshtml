@@ -282,6 +282,7 @@
             </div>
         }
     </div>
+    @await Component.InvokeAsync("FacilityIndicators", new { scope = new CTSHIPDashboard.Services.IndicatorScope(ProviderId: Model.ProviderId) })
     <partial name="_EncounterDemographicMatrix" model="Model.EncounterDemographicMatrix" />
 
 

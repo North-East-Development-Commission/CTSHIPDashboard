@@ -430,6 +430,15 @@
             <a asp-area="" asp-controller="Gallery" asp-action="Index" class="nav-link">
                 <i class="bi bi-images" aria-hidden="true"></i> Gallery
             </a>
+            @if (await ReportEncounterAccess.ResolveAsync(DbContext, User, signedInUser) != null)
+            {
+                <a asp-area="" asp-controller="ReportEncounters" asp-action="Index" class="nav-link">
+                    <i class="bi bi-clipboard-data" aria-hidden="true"></i> Report Encounters
+                </a>
+                <a asp-area="" asp-controller="ReportEncounters" asp-action="Indicators" class="nav-link">
+                    <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Facility Report Indicators
+                </a>
+            }
             @if (User.IsInRole("NHIA"))
             {
                 <a asp-controller="NHIA" asp-action="Dashboard" class="nav-link">

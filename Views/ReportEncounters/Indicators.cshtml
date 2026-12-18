@@ -1,0 +1,30 @@
+@model CTSHIPDashboard.Services.IndicatorScope
+@{
+    ViewData["Title"] = "Report indicators";
+}
+<div class="container py-4">
+    <partial name="_EncounterNavigation" />
+    @if (ViewBag.Facility is Provider facility)
+    {
+        <h1 class="h3">@facility.Name</h1>
+        <p class="text-muted">@facility.Code · @facility.Level · @facility.LGA, @facility.State</p>
+    }
+    else
+    {
+        <h1 class="h3">All facilities in your reporting scope</h1>
+    }
+    @if (ViewBag.FixedFacility is not true)
+    {
+        <form method="get" asp-action="Indicators" class="d-flex gap-2 align-items-end flex-wrap">
+            <input type="hidden" name="kpiMonth" value="@Context.Request.Query["kpiMonth"]" />
+            <div>
+                <label for="indicator-facility" class="form-label">Facility</label>
+                <select id="indicator-facility" name="providerId" asp-items="ViewBag.Facilities" class="form-select">
+                    <option value="">All facilities in scope</option>
+                </select>
+            </div>
+            <button class="btn btn-success">View indicators</button>
+        </form>
+    }
+    @await Component.InvokeAsync("FacilityIndicators", new { scope = Model, expanded = true })
+</div>

@@ -245,6 +245,58 @@ namespace CTSHIPDashboard.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("CTSHIPDashboard.Models.BulkEncounterUpload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DateOrder")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("EncounterLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("HmoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ProviderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RowsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("SourceWorkbook")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BulkEncounterUploads");
+                });
+
             modelBuilder.Entity("CTSHIPDashboard.Models.CapitationPayment", b =>
                 {
                     b.Property<int>("Id")
@@ -2392,6 +2444,131 @@ namespace CTSHIPDashboard.Migrations
                     b.ToTable("ReferralHospitals", (string)null);
                 });
 
+            modelBuilder.Entity("CTSHIPDashboard.Models.ReportEncounter", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ChiefComplaint")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Diagnosis")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EncounterLevel")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("EnrolleeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EnrollmentNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("HmoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LGA")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MedicineDosages")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MedicineQuantities")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Medicines")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PatientOutcome")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ProviderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReasonForEncounter")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReferralHospital")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReferralPriority")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReferralReason")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReferralReference")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("RowNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ServiceSetting")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ServicesProvided")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TreatmentGiven")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("UploadId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("VisitDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnrolleeId", "VisitDate");
+
+                    b.HasIndex("HmoId", "VisitDate");
+
+                    b.HasIndex("ProviderId", "VisitDate");
+
+                    b.HasIndex("UploadId", "RowNumber")
+                        .IsUnique()
+                        .HasFilter("[UploadId] IS NOT NULL AND [RowNumber] IS NOT NULL");
+
+                    b.ToTable("ReportEncounters");
+                });
+
+            modelBuilder.Entity("CTSHIPDashboard.Models.ReportEncounterService", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ReportEncounterId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ServiceName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReportEncounterId");
+
+                    b.ToTable("ReportEncounterService");
+                });
+
             modelBuilder.Entity("CTSHIPDashboard.Models.StateOfficeMonthlyReport", b =>
                 {
                     b.Property<int>("Id")
@@ -3077,6 +3254,45 @@ namespace CTSHIPDashboard.Migrations
                     b.Navigation("Referral");
                 });
 
+            modelBuilder.Entity("CTSHIPDashboard.Models.ReportEncounter", b =>
+                {
+                    b.HasOne("CTSHIPDashboard.Models.Enrollee", "Enrollee")
+                        .WithMany()
+                        .HasForeignKey("EnrolleeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CTSHIPDashboard.Models.Hmo", null)
+                        .WithMany()
+                        .HasForeignKey("HmoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CTSHIPDashboard.Models.Provider", "Provider")
+                        .WithMany()
+                        .HasForeignKey("ProviderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CTSHIPDashboard.Models.BulkEncounterUpload", null)
+                        .WithMany()
+                        .HasForeignKey("UploadId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Enrollee");
+
+                    b.Navigation("Provider");
+                });
+
+            modelBuilder.Entity("CTSHIPDashboard.Models.ReportEncounterService", b =>
+                {
+                    b.HasOne("CTSHIPDashboard.Models.ReportEncounter", null)
+                        .WithMany("Services")
+                        .HasForeignKey("ReportEncounterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CTSHIPDashboard.Models.UserActivity", b =>
                 {
                     b.HasOne("CTSHIPDashboard.Models.ApplicationUser", "User")
@@ -3222,6 +3438,11 @@ namespace CTSHIPDashboard.Migrations
             modelBuilder.Entity("CTSHIPDashboard.Models.ReferredHospital", b =>
                 {
                     b.Navigation("Referrals");
+                });
+
+            modelBuilder.Entity("CTSHIPDashboard.Models.ReportEncounter", b =>
+                {
+                    b.Navigation("Services");
                 });
 #pragma warning restore 612, 618
         }

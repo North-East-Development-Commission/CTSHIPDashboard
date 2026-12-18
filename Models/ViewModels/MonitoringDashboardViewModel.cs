@@ -8,7 +8,7 @@ namespace CTSHIPDashboard.Models.ViewModels
         public string ScopeDisplay { get; set; } = "CTSHIP";
         public string SelectedState { get; set; } = string.Empty;
         public string SelectedLga { get; set; } = string.Empty;
-        public int? SelectedHmoId { get; set; }
+        public int? SelectedHmoId { get; set; }
         public List<string> AvailableStates { get; set; } = new();
         public List<string> AvailableLgas { get; set; } = new();
         public List<TopProviderEnrolleeViewModel> TopProvidersByEnrollees { get; set; } = new();
@@ -53,13 +53,14 @@ namespace CTSHIPDashboard.Models.ViewModels
         public int TotalEncounterServices { get; set; }
         public decimal ServiceUtilizationRate { get; set; }
         public List<ServiceFrequencyViewModel> MostUsedServices { get; set; } = new();
+        public List<EncounterValueMetricViewModel> EncounterValueMetrics { get; set; } = new();
 
         public int TotalProviders { get; set; }
         public int PrimaryProviders { get; set; }
         public int SecondaryProviders { get; set; }
         public int ReferralProviders { get; set; }
         public int TotalHmos { get; set; }
-        public int TotalEncounters { get; set; }
+        public int TotalEncounters { get; set; }
         public int TotalVisits { get; set; }
         public decimal EncounterRatePerThousand { get; set; }
         public int TotalClaims { get; set; }
@@ -96,7 +97,7 @@ namespace CTSHIPDashboard.Models.ViewModels
         public List<HmoOversightRowViewModel> HmoOversight { get; set; } = new();
         public List<ProviderLevelMetricViewModel> ProviderLevelMetrics { get; set; } = new();
         public List<DiseaseTrendViewModel> DiseaseTrends { get; set; } = new();
-        public List<StateMonitoringViewModel> StateIndicators { get; set; } = new();
+        public List<StateMonitoringViewModel> StateIndicators { get; set; } = new();
         public EncounterDemographicMatrixViewModel EncounterDemographicMatrix { get; set; } = new();
     }
 
@@ -113,6 +114,14 @@ namespace CTSHIPDashboard.Models.ViewModels
         public string ServiceSetting { get; set; } = string.Empty;
         public int Frequency { get; set; }
         public decimal PercentageOfRecordedServices { get; set; }
+    }
+
+    public class EncounterValueMetricViewModel
+    {
+        public string Dimension { get; set; } = "";
+        public string Value { get; set; } = "";
+        public int Encounters { get; set; }
+        public decimal Percentage { get; set; }
     }
 
     public class StateMonitoringViewModel
@@ -195,7 +204,7 @@ namespace CTSHIPDashboard.Models.ViewModels
         public decimal TotalAmount { get; set; }
         public decimal PaidAmount { get; set; }
         public decimal AverageUtilizationRate { get; set; }
-    }
+    }
     public class MonitoringTargetViewModel
     {
         [Required]
@@ -208,11 +217,11 @@ namespace CTSHIPDashboard.Models.ViewModels
         public int TargetEnrollees { get; set; }
     }
 }
-
-
-
-
-
-
-
-
+
+
+
+
+
+
+
+

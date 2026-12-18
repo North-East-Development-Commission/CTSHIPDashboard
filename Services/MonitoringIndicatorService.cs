@@ -110,7 +110,7 @@ namespace CTSHIPDashboard.Services
             int underFive = enrollees.Count(x => x.DateOfBirth > underFiveThreshold);
             int elderly = enrollees.Count(x => x.DateOfBirth <= elderlyThreshold);
             int plwd = enrollees.Count(x => VulnerabilityClassification.HasDisability(x.HasDisability, x.OtherVulnerableCategory));
-            int other = enrollees.Count(x => x.IsIdp || (!string.IsNullOrWhiteSpace(x.OtherVulnerableCategory)
+            int other = enrollees.Count(x => x.IsIdp || (VulnerabilityClassification.HasCategory(x.OtherVulnerableCategory)
                 && !VulnerabilityClassification.IsPregnant(false, x.OtherVulnerableCategory)
                 && !VulnerabilityClassification.HasDisability(false, x.OtherVulnerableCategory)));
             int vulnerable = enrollees.Count(x =>
@@ -119,7 +119,7 @@ namespace CTSHIPDashboard.Services
                 || x.DateOfBirth <= elderlyThreshold
                 || VulnerabilityClassification.HasDisability(x.HasDisability, x.OtherVulnerableCategory)
                 || x.IsIdp
-                || !string.IsNullOrWhiteSpace(x.OtherVulnerableCategory));
+                || VulnerabilityClassification.HasCategory(x.OtherVulnerableCategory));
 
             int target = await GetEnrollmentTargetAsync(_context, scope, cancellationToken);
 
@@ -128,43 +128,8 @@ namespace CTSHIPDashboard.Services
                 underFiveThreshold,
                 elderlyThreshold);
 
-            IQueryable<EncounterService> serviceQuery = _context.EncounterServices
-                .AsNoTracking()
-                .Where(x => x.Encounter != null);
-
-            if (scope != CtsTargetScope)
-            {
-                serviceQuery = serviceQuery.Where(
-                    x => x.Encounter!.Enrollee != null && x.Encounter.Enrollee.State == scope);
-
-                if (!string.IsNullOrWhiteSpace(selectedLga))
-                {
-                    string selectedLgaValue = selectedLga;
-                    serviceQuery = serviceQuery.Where(
-                        x => x.Encounter!.Enrollee != null && x.Encounter.Enrollee.LGA == selectedLgaValue);
-                }
-            }
-
-            if (selectedHmoId.HasValue)
-            {
-                int hmoFilter = selectedHmoId.Value;
-                serviceQuery = serviceQuery.Where(
-                    x => x.Encounter!.Enrollee != null && x.Encounter.Enrollee.HmoId == hmoFilter);
-            }
-
-            List<EncounterService> recordedServices = await serviceQuery.ToListAsync(cancellationToken);
-            int immunization = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.ImmunizationServices);
-            int anc = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.AncServices);
-            int familyPlanning = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.FamilyPlanningServices);
-            int healthPromotion = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.HealthPromotionServices);
-            int otherPreventive = CountDistinctEncounters(
-                recordedServices,
-                EncounterServiceCatalog.OtherPreventiveServices);
-            int totalPreventive = immunization + anc + familyPlanning + healthPromotion + otherPreventive;
-            int totalRecordedServices = recordedServices.Count;
-
             IQueryable<Provider> providerQuery = _context.Providers.AsNoTracking().Where(x => x.IsActive);
-            IQueryable<Encounter> encounterQuery = _context.Encounters.AsNoTracking();
+            IQueryable<CTSHIPDashboard.Data.VisitMetric> encounterQuery = _context.VisitMetrics.AsNoTracking();
             IQueryable<Claim> claimQuery = _context.Claims.AsNoTracking();
             IQueryable<DeathRegister> deathQuery = _context.DeathRegisters
                 .AsNoTracking()
@@ -198,7 +163,7 @@ namespace CTSHIPDashboard.Services
                             enrollee.State == scope && enrollee.LGA == selectedLgaValue));
                 }
 
-                encounterQuery = encounterQuery.Where(x => x.Enrollee != null && x.Enrollee.State == scope);
+                encounterQuery = encounterQuery.Where(x => x.State == scope);
                 claimQuery = claimQuery.Where(x => x.Enrollee != null && x.Enrollee.State == scope);
                 complaintQuery = complaintQuery.Where(x => x.State == scope);
 
@@ -206,7 +171,7 @@ namespace CTSHIPDashboard.Services
                 {
                     string selectedLgaValue = selectedLga;
                     encounterQuery = encounterQuery.Where(x =>
-                        x.Enrollee != null && x.Enrollee.LGA == selectedLgaValue);
+                        x.LGA == selectedLgaValue);
                     claimQuery = claimQuery.Where(x =>
                         x.Enrollee != null && x.Enrollee.LGA == selectedLgaValue);
                     complaintQuery = complaintQuery.Where(x =>
@@ -232,7 +197,7 @@ namespace CTSHIPDashboard.Services
             {
                 int hmoFilter = selectedHmoId.Value;
                 providerQuery = providerQuery.Where(x => x.HmoId == hmoFilter);
-                encounterQuery = encounterQuery.Where(x => x.Enrollee != null && x.Enrollee.HmoId == hmoFilter);
+                encounterQuery = encounterQuery.Where(x => x.HmoId == hmoFilter);
                 claimQuery = claimQuery.Where(x => x.HmoId == hmoFilter || (x.Enrollee != null && x.Enrollee.HmoId == hmoFilter));
                 complaintQuery = complaintQuery.Where(x => x.HmoId == hmoFilter);
 
@@ -257,6 +222,17 @@ namespace CTSHIPDashboard.Services
                 .Include(x => x.Queries)
                 .ToListAsync(cancellationToken);
             ClaimMatrixViewModel claimMatrix = ClaimMetricsService.Build(claims);
+            List<EncounterService> recordedServices = await _context.ServicesFor(encounterQuery).ToListAsync(cancellationToken);
+            int immunization = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.ImmunizationServices);
+            int anc = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.AncServices);
+            int familyPlanning = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.FamilyPlanningServices);
+            int healthPromotion = CountDistinctEncounters(recordedServices, EncounterServiceCatalog.HealthPromotionServices);
+            int otherPreventive = CountDistinctEncounters(
+                recordedServices,
+                EncounterServiceCatalog.OtherPreventiveServices);
+            int totalPreventive = immunization + anc + familyPlanning + healthPromotion + otherPreventive;
+            int totalRecordedServices = recordedServices.Count;
+
             int totalEncounters = await encounterQuery.CountAsync(cancellationToken);
 
             int totalVisits = await encounterQuery
@@ -495,11 +471,28 @@ namespace CTSHIPDashboard.Services
                     })
                     .OrderByDescending(x => x.Frequency)
                     .ThenBy(x => x.ServiceName)
-                    .Take(15)
                     .ToList()
             };
 
             dashboard.SystemActivityMatrix = BuildSystemActivityMatrix(dashboard);
+            var encounterValues = await encounterQuery.Select(encounter => new
+            {
+                encounter.ReasonForEncounter, encounter.ServiceSetting, encounter.PatientOutcome, encounter.SelectedMedicinesData
+            }).ToListAsync(cancellationToken);
+            var values = encounterValues.SelectMany(encounter => new[]
+            {
+                (Dimension: "Reason for encounter", Value: encounter.ReasonForEncounter),
+                (Dimension: "Service setting", Value: encounter.ServiceSetting),
+                (Dimension: "Patient outcome", Value: encounter.PatientOutcome)
+            }.Concat(BulkEncounterUploadSchema.SplitValues(encounter.SelectedMedicinesData)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Select(medicine => (Dimension: "Medicine", Value: medicine))));
+            dashboard.EncounterValueMetrics = values
+                .GroupBy(value => (value.Dimension, Value: string.IsNullOrWhiteSpace(value.Value) ? "Not specified" : value.Value.Trim()))
+                .Select(group => new EncounterValueMetricViewModel
+                {
+                    Dimension = group.Key.Dimension, Value = group.Key.Value, Encounters = group.Count(),
+                    Percentage = Percentage(group.Count(), encounterValues.Count)
+                }).OrderBy(metric => metric.Dimension).ThenByDescending(metric => metric.Encounters).ThenBy(metric => metric.Value).ToList();
             return dashboard;
         }
 
@@ -549,7 +542,7 @@ namespace CTSHIPDashboard.Services
 
         private async Task<List<ProviderLevelMetricViewModel>> BuildProviderLevelMetricsAsync(
             IQueryable<Provider> providerQuery,
-            IQueryable<Encounter> encounterQuery,
+            IQueryable<CTSHIPDashboard.Data.VisitMetric> encounterQuery,
             string scope,
             string selectedLga,
             int? hmoId,
@@ -641,9 +634,9 @@ namespace CTSHIPDashboard.Services
                 IQueryable<Provider> providers = _context.Providers
                     .AsNoTracking()
                     .Where(x => x.HmoId == hmo.Id);
-                IQueryable<Encounter> encounters = _context.Encounters
+                IQueryable<CTSHIPDashboard.Data.VisitMetric> encounters = _context.VisitMetrics
                     .AsNoTracking()
-                    .Where(x => x.Enrollee != null && x.Enrollee.HmoId == hmo.Id);
+                    .Where(x => x.HmoId == hmo.Id);
                 IQueryable<Claim> claims = _context.Claims
                     .AsNoTracking()
                     .Where(x => x.HmoId == hmo.Id);
@@ -655,7 +648,7 @@ namespace CTSHIPDashboard.Services
                 {
                     enrollees = enrollees.Where(x => x.State == scope);
                     providers = providers.Where(x => x.State == scope);
-                    encounters = encounters.Where(x => x.Enrollee != null && x.Enrollee.State == scope);
+                    encounters = encounters.Where(x => x.State == scope);
                     claims = claims.Where(x => x.Enrollee != null && x.Enrollee.State == scope);
                     complaints = complaints.Where(x => x.State == scope);
 
@@ -663,7 +656,7 @@ namespace CTSHIPDashboard.Services
                     {
                         enrollees = enrollees.Where(x => x.LGA == selectedLga);
                         providers = providers.Where(x => x.LGA == selectedLga);
-                        encounters = encounters.Where(x => x.Enrollee != null && x.Enrollee.LGA == selectedLga);
+                        encounters = encounters.Where(x => x.LGA == selectedLga);
                         claims = claims.Where(x => x.Enrollee != null && x.Enrollee.LGA == selectedLga);
                         complaints = complaints.Where(x => x.Enrollee != null && x.Enrollee.LGA == selectedLga);
                     }
@@ -704,7 +697,7 @@ namespace CTSHIPDashboard.Services
         }
 
         private async Task<List<DiseaseTrendViewModel>> BuildDiseaseTrendsAsync(
-            IQueryable<Encounter> encounterQuery,
+            IQueryable<CTSHIPDashboard.Data.VisitMetric> encounterQuery,
             int totalEncounters,
             CancellationToken cancellationToken)
         {
@@ -792,9 +785,9 @@ namespace CTSHIPDashboard.Services
                 IQueryable<Provider> providerQuery = _context.Providers
                     .AsNoTracking()
                     .Where(x => x.IsActive && x.State == state);
-                IQueryable<Encounter> encounterQuery = _context.Encounters
+                IQueryable<CTSHIPDashboard.Data.VisitMetric> encounterQuery = _context.VisitMetrics
                     .AsNoTracking()
-                    .Where(x => x.Enrollee != null && x.Enrollee.State == state);
+                    .Where(x => x.State == state);
                 IQueryable<Claim> claimQuery = _context.Claims
                     .AsNoTracking()
                     .Where(x => x.Enrollee != null && x.Enrollee.State == state);
@@ -809,7 +802,7 @@ namespace CTSHIPDashboard.Services
                         x.Enrollees.Any(enrollee =>
                             enrollee.State == state && enrollee.LGA == selectedLgaValue));
                     encounterQuery = encounterQuery.Where(x =>
-                        x.Enrollee != null && x.Enrollee.LGA == selectedLgaValue);
+                        x.LGA == selectedLgaValue);
                     claimQuery = claimQuery.Where(x =>
                         x.Enrollee != null && x.Enrollee.LGA == selectedLgaValue);
                     complaintQuery = complaintQuery.Where(x =>
@@ -820,7 +813,7 @@ namespace CTSHIPDashboard.Services
                 {
                     int hmoFilter = hmoId.Value;
                     providerQuery = providerQuery.Where(x => x.HmoId == hmoFilter);
-                    encounterQuery = encounterQuery.Where(x => x.Enrollee != null && x.Enrollee.HmoId == hmoFilter);
+                    encounterQuery = encounterQuery.Where(x => x.HmoId == hmoFilter);
                     claimQuery = claimQuery.Where(x => x.HmoId == hmoFilter || (x.Enrollee != null && x.Enrollee.HmoId == hmoFilter));
                     complaintQuery = complaintQuery.Where(x => x.HmoId == hmoFilter);
                 }
@@ -889,7 +882,7 @@ namespace CTSHIPDashboard.Services
                     : enrollee.DateOfBirth <= elderlyThreshold ? "Elderly (60+)"
                     : VulnerabilityClassification.IsPregnant(enrollee.IsPregnant, enrollee.OtherVulnerableCategory) && IsFemale(enrollee) ? "Pregnant Women"
                     : VulnerabilityClassification.HasDisability(enrollee.HasDisability, enrollee.OtherVulnerableCategory) ? "PLWD"
-                    : enrollee.IsIdp || !string.IsNullOrWhiteSpace(enrollee.OtherVulnerableCategory)
+                    : enrollee.IsIdp || VulnerabilityClassification.HasCategory(enrollee.OtherVulnerableCategory)
                         ? "Other / IDP"
                         : null;
 

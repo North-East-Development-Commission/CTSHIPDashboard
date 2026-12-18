@@ -67,7 +67,7 @@ internal static class BulkEncounterChecks
 
             using var stream = new MemoryStream(workbook.GetAsByteArray());
             return await controller.BulkUpload(
-                new FormFile(stream, 0, stream.Length, "excelFile", "encounters.xlsx"), hmoId, 1, CancellationToken.None);
+                new FormFile(stream, 0, stream.Length, "excelFile", "encounters.xlsx"), hmoId, 1, CancellationToken.None, clinicalImport: true);
         }
 
         var originalHmoId = owner.HmoId;
@@ -92,7 +92,13 @@ internal static class BulkEncounterChecks
         var imported = db.Encounters.AsNoTracking().Where(visit => visit.EnrolleeId == local.Id || visit.EnrolleeId == foreign.Id);
         check(await UploadAsync(1, local.EnrollmentNumber, foreign.EnrollmentNumber) is ViewResult mixed
             && ((string[])mixed.ViewData["UploadErrors"]!).Any(error => error.StartsWith("Row 3: The enrolment number"))
-            && !await imported.AnyAsync(), "bulk encounter rejects an enrollee assigned to another facility and saves no rows");
+            && await imported.CountAsync() == 1
+            && await db.BulkEncounterUploads.AnyAsync(), "bulk encounter records matching rows and preserves unmatched rows in the saved upload");
+        var mixedIds = await imported.Select(visit => visit.Id).ToListAsync();
+        db.EncounterAuditTrails.RemoveRange(await db.EncounterAuditTrails.Where(item => mixedIds.Contains(item.EncounterId)).ToListAsync());
+        db.EncounterServices.RemoveRange(await db.EncounterServices.Where(item => mixedIds.Contains(item.EncounterId)).ToListAsync());
+        db.Encounters.RemoveRange(await db.Encounters.Where(visit => mixedIds.Contains(visit.Id)).ToListAsync());
+        await db.SaveChangesAsync();
         check(await UploadAsync(2, local.EnrollmentNumber) is ViewResult && !await imported.AnyAsync(),
             "bulk encounter rejects a facility outside the posted HMO");
         check(await UploadAsync(1, "UNKNOWN-NUMBER") is ViewResult && !await imported.AnyAsync(),
@@ -186,6 +192,153 @@ internal static class BulkEncounterChecks
             "administrator retains cross-HMO encounter detail access");
         owner.HmoId = originalHmoId;
         await users.UpdateAsync(owner);
+        await FlexibleBulkEncounterChecks.RunAsync(db, CreateController, check);
+
+        int before = await db.Encounters.CountAsync();
+        using var reports = new ExcelPackage();
+        var sheet = reports.Workbook.Worksheets.Add("Encounters");
+        sheet.Cells[1, 1].Value = "EnrollmentNumber";
+        sheet.Cells[1, 3].Value = "VisitDate";
+        sheet.Cells[1, 4].Value = "ServicesProvided";
+        sheet.Cells[1, 5].Value = "LGA";
+        sheet.Cells[1, 90].Value = "Notes";
+        for (int i = 0; i < 20000; i++)
+        {
+            sheet.Cells[i + 3, 1].Value = local.EnrollmentNumber;
+            sheet.Cells[i + 3, 3].Value = new DateTime(2026, 1, 1).AddMinutes(i);
+            sheet.Cells[i + 3, 4].Value = "Report consultation";
+            sheet.Cells[i + 3, 5].Value = "Bama";
+        }
+        byte[] data = reports.GetAsByteArray();
+        async Task<IActionResult> Import()
+        {
+            using var input = new MemoryStream(data);
+            return await CreateController("HMO").BulkUpload(new FormFile(input, 0, data.Length, "excelFile", "reports.xlsx"),
+                1, 1, CancellationToken.None);
+        }
+        check(await Import() is RedirectToActionResult && await db.ReportEncounters.CountAsync() == 20000
+            && await db.Encounters.CountAsync() == before, "20,000 sparse report rows import without creating clinical records");
+        check(await Import() is ViewResult && await db.ReportEncounters.CountAsync() == 20000, "re-upload skips duplicates");
+        var scoped = db.VisitMetrics.Where(v => v.HmoId == 1 && v.State == "Borno" && v.LGA == "Bama");
+        check(await db.VisitMetrics.CountAsync() == before + 20000 && await scoped.CountAsync() == 20000
+            && await scoped.Select(v => v.EnrolleeId).Distinct().CountAsync() == 1
+            && await scoped.Select(v => v.VisitDate.Date).Distinct().CountAsync() == 14
+            && await db.ServicesFor(scoped).CountAsync() == 20000, "combined metrics preserve LGA, service, patient and visit-day counts");
+        var reportDashboard = await new CTSHIPDashboard.Services.MonitoringIndicatorService(db)
+            .BuildDashboardAsync("Borno", "Bama", 1, CancellationToken.None);
+        check(reportDashboard.TotalEncounters == 20000 && reportDashboard.TotalVisits == 14, "scoped dashboard includes reports");
+        var firstReport = await db.ReportEncounters.FirstAsync();
+        var manager = new ReportEncountersController(db, users) { ControllerContext = CreateController("HMO").ControllerContext };
+        owner.HmoId = 2;
+        await users.UpdateAsync(owner);
+        check(await manager.Edit(firstReport.Id, 1) is NotFoundResult && await manager.Delete(firstReport.Id) is NotFoundResult,
+            "HMO cannot edit or delete foreign reports");
+        owner.HmoId = 1;
+        await users.UpdateAsync(owner);
+        check(await manager.Delete(firstReport.Id) is RedirectToActionResult && await db.ServicesFor(scoped).CountAsync() == 19999,
+            "deleting a report removes its service contribution");
+        async Task<IActionResult> SaveReport(int id, string servicesText)
+        {
+            var editor = new ReportEncountersController(db, users) { ControllerContext = CreateController("HMO").ControllerContext };
+            editor.ControllerContext.ValueProviderFactories.Add(new Microsoft.AspNetCore.Mvc.ModelBinding.FormValueProviderFactory());
+            editor.Request.ContentType = "application/x-www-form-urlencoded";
+            editor.Request.Form = new FormCollection(new Dictionary<string, Microsoft.Extensions.Primitives.StringValues>
+            {
+                ["EnrollmentNumber"] = local.EnrollmentNumber, ["VisitDate"] = "2026-04-16T10:00:00",
+                ["LGA"] = "Jere", ["ServicesProvided"] = servicesText, ["HmoId"] = "2"
+            });
+            var result = await editor.Save(id, 1);
+            foreach (var item in editor.ModelState)
+                foreach (var error in item.Value.Errors)
+                    Console.WriteLine($"Validation {item.Key}: {error.ErrorMessage} {error.Exception?.Message}");
+            return result;
+        }
+        check(await SaveReport(0, "Report screening") is RedirectToActionResult, "manual report creation");
+        int manualId = await db.ReportEncounters.Where(r => r.UploadId == null && r.HmoId == 1).Select(r => r.Id).SingleAsync();
+        check(await SaveReport(manualId, "Updated screening") is RedirectToActionResult &&
+            await db.ServicesFor(db.VisitMetrics.Where(v => v.Id == -manualId)).Select(s => s.ServiceName).SingleAsync() == "Updated screening",
+            "manual edit replaces service metrics and rejects posted HMO overrides");
+        await FacilityIndicatorChecks.RunAsync(db, check);
+        db.Providers.Add(new Provider { Id = 902, HmoId = 2, Name = "Test Facility", State = "Borno", LGA = "Jere",
+            Code = "SECOND-902", Level = "Primary", Phone = "", Email = "", IsActive = true });
+        var remote = NewEnrollee("MATCH-REMOTE", 902);
+        remote.HmoId = 2;
+        db.Enrollees.Add(remote);
+        await db.SaveChangesAsync();
+        async Task<IActionResult> Match(string role, int month, params string[][] records)
+        {
+            using var book = new ExcelPackage();
+            var tab = book.Workbook.Worksheets.Add("Visits");
+            string[] headers = ["HMO Name", "Provider Name", "EnrollmentNumber", "Facility Code", "VisitDate"];
+            for (int col = 0; col < headers.Length; col++) tab.Cells[1, col + 1].Value = headers[col];
+            for (int i = 0; i < records.Length; i++)
+            {
+                for (int col = 0; col < records[i].Length; col++) tab.Cells[i + 2, col + 1].Value = records[i][col];
+                tab.Cells[i + 2, 5].Value = new DateTime(2027, month, 1).AddMinutes(i);
+            }
+            using var input = new MemoryStream(book.GetAsByteArray());
+            return await CreateController(role).BulkUpload(new FormFile(input, 0, input.Length, "excelFile", "names.xlsx"),
+                0, 0, CancellationToken.None);
+        }
+        check(await Match("Admin", 1, ["test  hmo", "TEST Facility", local.EnrollmentNumber],
+            ["Other HMO", "Test Facility", remote.EnrollmentNumber], ["Test HMO", "Other Facility", foreign.EnrollmentNumber])
+            is RedirectToActionResult && await db.ReportEncounters.CountAsync(r => r.VisitDate.Year == 2027) == 3
+            && await db.ReportEncounters.AnyAsync(r => r.ProviderId == 902 && r.HmoId == 2 && r.EnrolleeId == remote.Id),
+            "Excel HMO and provider names map multiple HMOs and facilities without manual selections");
+        var mixedArchive = await db.BulkEncounterUploads.SingleAsync(u => u.FileName == "names.xlsx");
+        check(await CreateController("HMO").DownloadBulkUploadSource(mixedArchive.Id, default) is ForbidResult,
+            "mixed HMO workbook is never downloadable by an individual HMO");
+        check(await Match("HMO", 2, ["Other HMO", "Test Facility", remote.EnrollmentNumber],
+            ["Test HMO", "Test Facility", local.EnrollmentNumber]) is ViewResult
+            && await db.ReportEncounters.CountAsync(r => r.VisitDate.Year == 2027 && r.VisitDate.Month == 2) == 1,
+            "HMO auto-match rejects other HMOs and accepts its own row");
+        check(await Match("Admin", 3, ["", "Test Facility", local.EnrollmentNumber],
+            ["", "Test Facility", remote.EnrollmentNumber, "SECOND-902"]) is ViewResult
+            && await db.ReportEncounters.CountAsync(r => r.VisitDate.Year == 2027 && r.VisitDate.Month == 3) == 1
+            && await db.ReportEncounters.AnyAsync(r => r.VisitDate.Year == 2027 && r.VisitDate.Month == 3 && r.ProviderId == 902),
+            "ambiguous names require a distinguishing code or HMO");
+        check(await manager.Indicators(902) is NotFoundResult && await manager.Indicators(1) is ViewResult,
+            "report indicators enforce the signed-in HMO facility scope");
+        ReportEncountersController Viewer(string role) =>
+            new(db, users) { ControllerContext = CreateController(role).ControllerContext };
+        int outsideId = await db.ReportEncounters.Where(r => r.ProviderId == 902).Select(r => r.Id).FirstAsync();
+        check(await manager.Details(outsideId) is NotFoundResult, "HMO cannot open another HMO report by ID");
+        foreach (var role in new[] { "NEDCAdmin", "Monitoring", "IHSA", "NHIA", "SSHIA", "StateOffice",
+            "HmoEnrollmentOfficer", "Reviewer", "Finance" })
+        {
+            var viewer = Viewer(role);
+            check(await viewer.Index(1, null) is ViewResult && await viewer.Details(manualId) is ViewResult
+                && await viewer.Indicators(1) is ViewResult, $"{role} can read scoped reports and indicators");
+            check(await viewer.Edit(manualId, 1) is ForbidResult && await viewer.Save(manualId, 1) is ForbidResult
+                && await viewer.Delete(manualId) is ForbidResult, $"{role} cannot create, edit or delete reports");
+        }
+        var oldState = owner.State;
+        owner.State = "Adamawa";
+        await users.UpdateAsync(owner);
+        check(await Viewer("StateOffice").Details(manualId) is NotFoundResult
+            && await Viewer("SSHIA").Indicators(1) is NotFoundResult
+            && await Viewer("StateOffice").Index(1, null) is NotFoundResult, "state roles cannot cross state boundaries");
+        owner.State = oldState;
+        owner.ProviderId = 1;
+        await users.UpdateAsync(owner);
+        foreach (var role in new[] { "Provider", "ReferralPro", "HmoEnrollmentOfficer" })
+        {
+            var reader = Viewer(role);
+            check(await reader.Details(manualId) is ViewResult && await reader.Details(outsideId) is NotFoundResult
+                && await reader.Indicators(2) is NotFoundResult && await reader.Delete(manualId) is ForbidResult
+                && (await reader.Indicators(null) as ViewResult)?.Model is CTSHIPDashboard.Services.IndicatorScope { ProviderId: 1 },
+                $"{role} report access stays locked to assigned facility");
+        }
+        owner.ProviderId = null;
+        await users.UpdateAsync(owner);
+        check(await Viewer("Provider").Index(null, null) is ForbidResult && await Viewer("Unassigned").Details(manualId) is ForbidResult,
+            "missing provider assignment and unrecognized roles cannot read reports");
+        await using var sql = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlServer("Server=localhost;Database=TranslationOnly;Integrated Security=true").Options);
+        var visits = sql.VisitMetrics.Where(v => v.HmoId == 1 && v.State == "Borno");
+        check(visits.Select(v => new { v.Enrollee.Gender, v.VisitDate.Date }).Distinct().ToQueryString().Contains("UNION ALL")
+            && sql.ServicesFor(visits).GroupBy(s => s.ServiceName).Select(g => new { g.Key, Count = g.Count() })
+                .ToQueryString().Contains("UNION ALL"), "SQL Server translates combined demographic and service queries");
     }
 
     private static Enrollee NewEnrollee(string number, int facilityId) => new()

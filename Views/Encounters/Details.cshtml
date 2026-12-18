@@ -144,9 +144,17 @@
                                     <div class="card shadow-sm">
                                         <div class="card-body">
                                             <h5 class="text-success fw-bold">Prescriptions</h5>
+                                            @if (!string.IsNullOrWhiteSpace(Model.Notes))
+                                            {
+                                                <p class="mb-3" style="white-space: pre-wrap"><strong>Encounter notes:</strong> @Model.Notes</p>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(Model.SelectedMedicinesData))
+                                            {
+                                                <p><strong>Medicines recorded:</strong> @string.Join(", ", CTSHIPDashboard.Helpers.BulkEncounterUploadSchema.SplitValues(Model.SelectedMedicinesData))</p>
+                                            }
                                             @if (Model.Prescriptions.Count == 0)
                                             {
-                                                <p class="text-muted mb-0">No inventory prescriptions recorded.</p>
+                                                <p class="text-muted mb-0">No quantities recorded. Medicine names and dosages may be recorded in the encounter notes.</p>
                                             }
                                             else
                                             {
@@ -161,7 +169,7 @@
                                                                 <tr>
                                                                     <td>@prescription.DrugName @prescription.Strength @prescription.DosageForm</td>
                                                                     <td>@prescription.QuantityDispensed.ToString("N0") @prescription.UnitOfMeasure</td>
-                                                                    <td><span class="badge @(prescription.InventoryDeducted ? "bg-success" : "bg-warning text-dark")">@(prescription.InventoryDeducted ? "Yes" : "Pending")</span></td>
+                                                                    <td><span class="badge @(prescription.InventoryDeducted ? "bg-success" : "bg-secondary")">@(prescription.InventoryDeducted ? "Yes" : prescription.DrugInventoryItemId == null ? "Not applicable" : "Pending")</span></td>
                                                                 </tr>
                                                             }
                                                         </tbody>

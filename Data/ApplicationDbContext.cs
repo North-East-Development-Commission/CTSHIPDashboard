@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CTSHIPDashboard.Data
 {
-    public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
+    public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     {
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
             : base(options)
@@ -14,6 +14,8 @@ namespace CTSHIPDashboard.Data
         public DbSet<MedicalHistory> MedicalHistories { get; set; }
         public DbSet<Enrollee> Enrollees { get; set; }
         public DbSet<Encounter> Encounters { get; set; }
+        public DbSet<ReportEncounter> ReportEncounters => Set<ReportEncounter>();
+        public DbSet<BulkEncounterUpload> BulkEncounterUploads { get; set; }
         public DbSet<EncounterQuery> EncounterQueries { get; set; }
         public DbSet<EncounterAuditTrail> EncounterAuditTrails { get; set; }
         public DbSet<Organization> Organizations { get; set; }
@@ -477,6 +479,15 @@ namespace CTSHIPDashboard.Data
                     .WithMany(x => x.SupportingDocuments)
                     .HasForeignKey(x => x.ClaimId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ReportEncounter>(entity =>
+            {
+                entity.HasOne(r => r.Enrollee).WithMany().HasForeignKey(r => r.EnrolleeId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.Provider).WithMany().HasForeignKey(r => r.ProviderId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<Hmo>().WithMany().HasForeignKey(r => r.HmoId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<BulkEncounterUpload>().WithMany().HasForeignKey(r => r.UploadId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(r => new { r.UploadId, r.RowNumber }).IsUnique();
             });
 
             modelBuilder.Entity<Encounter>(entity =>

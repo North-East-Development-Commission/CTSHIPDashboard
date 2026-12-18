@@ -100,6 +100,11 @@ public class ReferralProController : Controller
             });
         }
 
+        if (currentHospital != null)
+        {
+            var linkedIds = await GetReferralProviderIdsAsync(currentHospital, cancellationToken);
+            if (linkedIds.Count == 1) ViewBag.IndicatorProviderId = linkedIds[0];
+        }
         IQueryable<Referral> query = BuildReferralProQuery(currentHospital);
         DateTime monthStart = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 

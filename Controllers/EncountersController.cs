@@ -32,7 +32,8 @@ namespace CTSHIPDashboard.Controllers
             Microsoft.AspNetCore.Mvc.Filters.ActionExecutionDelegate next)
         {
             if (!User.IsInRole("Provider") && !User.IsInRole("CTSHIPAdmin") && !User.IsInRole("Admin")
-                && context.ActionDescriptor.RouteValues["action"] is not (nameof(Index) or nameof(Details) or nameof(BulkUpload) or nameof(DownloadBulkUploadTemplate)))
+                && context.ActionDescriptor.RouteValues["action"] is not (nameof(Index) or nameof(Details) or nameof(BulkUpload) or nameof(DownloadBulkUploadTemplate)
+                    or nameof(DownloadBulkUploadSource)))
             {
                 context.Result = Forbid();
                 return;
@@ -96,6 +97,9 @@ namespace CTSHIPDashboard.Controllers
                 .Distinct().OrderBy(facility => facility.Name).ToListAsync();
             ViewBag.Facilities = new SelectList(facilities, "Id", "Name", providerId);
             ViewBag.ProviderId = providerId;
+            ViewBag.PatientOutcomes = EncounterLookups.PatientOutcomes.Concat(await query
+                .Select(encounter => encounter.PatientOutcome).Distinct().ToListAsync())
+                .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value).ToList();
             if (providerId.HasValue)
                 query = query.Where(encounter => encounter.ProviderId == providerId.Value);
 

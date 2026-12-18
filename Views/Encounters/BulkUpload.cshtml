@@ -5,20 +5,26 @@
     int selectedProviderId = ViewBag.SelectedProviderId;
     int selectedHmoId = ViewBag.SelectedHmoId;
     var errors = ViewBag.UploadErrors as string[] ?? Array.Empty<string>();
+    string encounterLevel = ViewBag.EncounterLevel ?? "Primary";
 }
 
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
         <h1 class="h3 mb-0">Bulk Encounter Upload</h1>
-        <a asp-action="DownloadBulkUploadTemplate" class="btn btn-outline-success">
+        <a asp-controller="ReportEncounters" asp-action="Index" class="btn btn-outline-primary">Manage report encounters</a>
+        <a id="encounter-template-link" asp-action="DownloadBulkUploadTemplate" asp-route-encounterLevel="@encounterLevel" class="btn btn-outline-success">
             <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i> Download Excel template
         </a>
     </div>
 
     @if (errors.Length > 0)
     {
-        <div class="alert alert-danger" role="alert">
-            @if (ViewBag.UploadUnconfirmed is not true)
+        <div class="alert @(ViewBag.UploadSaved is true ? "alert-info" : "alert-danger")" role="alert">
+            @if (ViewBag.UploadSaved is true)
+            {
+                <p class="fw-semibold mb-2">Your original data has been saved. The following entries may need attention before appearing in encounter metrics.</p>
+            }
+            else if (ViewBag.UploadUnconfirmed is not true)
             {
                 <p class="fw-semibold mb-2">No new encounters were imported.</p>
             }
@@ -37,17 +43,27 @@
 
     <form id="encounter-upload" asp-action="BulkUpload" method="post" enctype="multipart/form-data" class="card card-body">
         <div class="row g-3">
+            <fieldset class="col-12">
+                <legend class="form-label fs-6">Encounter level</legend>
+                <div class="btn-group" role="group" aria-label="Encounter level">
+                    <input class="btn-check" type="radio" name="encounterLevel" id="primary-encounters" value="Primary" checked="@(encounterLevel == "Primary")" />
+                    <label class="btn btn-outline-success" for="primary-encounters">Primary encounters</label>
+                    <input class="btn-check" type="radio" name="encounterLevel" id="secondary-encounters" value="Secondary" checked="@(encounterLevel == "Secondary")" />
+                    <label class="btn btn-outline-success" for="secondary-encounters">Secondary encounters</label>
+                </div>
+                <p id="encounter-level-help" class="form-text mb-0">The facility list and Excel template follow the selected level.</p>
+            </fieldset>
             <div class="col-md-6">
                 <label for="encounter-upload-hmo" class="form-label">HMO</label>
-                <select id="encounter-upload-hmo" name="hmoId" asp-items="ViewBag.Hmos" class="form-select" required>
-                    <option value="">Select an HMO</option>
+                <select id="encounter-upload-hmo" name="hmoId" asp-items="ViewBag.Hmos" class="form-select">
+                    <option value="0">Match HMO from Excel</option>
                 </select>
             </div>
             <div class="col-md-6">
                 <label for="encounter-upload-facility" class="form-label">Facility</label>
-                <select id="encounter-upload-facility" name="providerId" class="form-select" required aria-describedby="encounter-facility-status">
-                    <option value="">Select a facility</option>
-                    @foreach (var facility in facilities.Where(facility => facility.HmoId == selectedHmoId))
+                <select id="encounter-upload-facility" name="providerId" class="form-select" aria-describedby="encounter-facility-status">
+                    <option value="0">Match facility from Excel</option>
+                    @foreach (var facility in facilities.Where(facility => facility.HmoId == selectedHmoId && string.Equals(facility.UploadLevel, encounterLevel, StringComparison.OrdinalIgnoreCase)))
                     {
                         <option value="@facility.Id" selected="@(facility.Id == selectedProviderId)">@facility.Name (@facility.Lga, @facility.State)</option>
                     }
@@ -56,30 +72,40 @@
                 <template id="encounter-facility-options">
                     @foreach (var facility in facilities)
                     {
-                        <option value="@facility.Id" data-hmo="@facility.HmoId">@facility.Name (@facility.Lga, @facility.State)</option>
+                        <option value="@facility.Id" data-hmo="@facility.HmoId" data-level="@facility.UploadLevel">@facility.Name (@facility.Lga, @facility.State)</option>
                     }
                 </template>
             </div>
             <div class="col-12">
+                <p class="form-text">Date formats are detected automatically. Excel dates, text dates, 12-hour and 24-hour times, and future dates are accepted. Time is optional. Any unrecognized date value is saved as supplied.</p>
                 <label for="encounter-upload-file" class="form-label">Excel workbook</label>
                 <input type="file" id="encounter-upload-file" name="excelFile" accept=".xlsx"
                        class="form-control" aria-describedby="encounter-upload-help" required />
                 <div id="encounter-upload-help" class="form-text">
-                    Use one facility per workbook and one row per visit. Repeat the enrolment number for each visit by the same patient. Enter the visit date and time, especially for multiple visits on the same day. Upload up to 500 rows in a 5 MB .xlsx file.
+                    Use one row per visit. Reports can include multiple facilities. Repeat the enrolment number for each visit by the same patient. Enter the visit date and time, especially for multiple visits on the same day. Upload up to 100,000 report rows in a 100 MB .xlsx file. Blank rows and columns are skipped.
                 </div>
             </div>
         </div>
+        <p class="small mt-3">
+            <strong>Automatic matching:</strong> use HmoName and FacilityName (or ProviderName) on each row.
+            Add HmoCode or FacilityCode for names shared by multiple records. Manual selections apply to blank cells
+            and must agree with supplied names. Clinical imports require one selected facility.
+        </p>
         <p class="small text-muted mt-3">
-            Use the template's Allowed values sheet and separate multiple services with semicolons.
-            Record referrals and medicine dispensing through the individual encounter form.
+            Reasons, service settings, services and patient outcomes accept your own values.
+            Separate services and medicines with commas, semicolons, pipes, line breaks, tabs, bullets or a JSON list. Quote names containing commas.
+            The original workbook is saved, including entries that cannot yet be linked to an enrollee or interpreted as a date.
         </p>
         <p class="small">
-            <strong>Required fields</strong> are Enrolment Number, Visit Date, Chief Complaint, Diagnosis,
-            Treatment Given, Reason for Encounter, Service Setting and Services Provided.<br />
-            <strong>Optional fields</strong> are Patient Outcome and Notes. A blank Patient Outcome defaults to Treated.
+            <strong>Patient linking:</strong> include EnrollmentNumber and VisitDate to place a row in encounter metrics.
+            Primary encounters use enrollees assigned to the facility; secondary encounters can use any enrollee in your HMO.<br />
+            <strong>Medicines:</strong> names, dosages and quantities are optional. Supply quantities in the same order as names for dispensing records; uploaded records do not deduct inventory.<br />
+            <strong>Referrals:</strong> include ReferralHospital and ReferralReason. The template lists known referral hospitals; other hospital text is saved in the encounter notes.<br />
+            Optional fields can stay blank. State and LGA default to the selected facility.
         </p>
         <div class="d-flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-success">Upload encounters</button>
+            <button type="submit" class="btn btn-success">Upload report encounters</button>
+            <button type="submit" name="clinicalImport" value="true" class="btn btn-outline-secondary">Import clinical encounters (500 max)</button>
             <a asp-controller="Encounters" asp-action="Index" class="btn btn-outline-secondary">Patient encounters</a>
         </div>
     </form>

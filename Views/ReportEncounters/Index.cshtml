@@ -1,0 +1,87 @@
+@model IReadOnlyList<ReportEncounter>
+@{
+    ViewData["Title"] = "Report encounters";
+    int current = ViewBag.Page;
+    int total = ViewBag.Total;
+    bool canManage = ReportEncounterAccess.CanManage(User);
+    var hmos = (Dictionary<int, string>)ViewData["ReportHmos"]!;
+}
+<div class="container py-4">
+    <partial name="_EncounterNavigation" />
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h1 class="h3">Report encounters</h1>
+        @if (canManage)
+        {
+            <a asp-controller="Encounters" asp-action="BulkUpload" class="btn btn-success">Upload Excel workbook</a>
+        }
+    </div>
+    @if (TempData["Success"] is string message)
+    {
+        <div class="alert alert-success">@message</div>
+    }
+    <form method="get" class="card card-body mb-4">
+        <div class="row align-items-end g-2">
+            <div class="col-md-5">
+                <label for="providerId" class="form-label">Facility</label>
+                <select id="providerId" name="providerId" asp-items="ViewBag.Facilities" class="form-select">
+                    <option value="">All facilities</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="number" class="form-label">Enrolment number</label>
+                <input class="form-control" id="number" name="number" value="@ViewBag.Number" />
+            </div>
+            <div class="col-md-4">
+                <label for="report-month" class="form-label">Reporting month</label>
+                <input type="month" id="report-month" class="form-control" name="kpiMonth" value="@ViewBag.Month" />
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+                <button class="btn btn-outline-primary">Filter</button>
+                <button class="btn btn-outline-success" asp-action="Indicators" formmethod="get">Facility indicators</button>
+
+                @if (canManage)
+                {
+                    <button class="btn btn-success" asp-action="Edit" formmethod="get"
+                            onclick="if (!this.form.providerId.value) { alert('Select a facility first.'); return false; }">New report</button>
+                }
+            </div>
+        </div>
+    </form>
+    <p>@total.ToString("N0") reports · Page @current</p>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead><tr><th>Visit date</th><th>Enrolment number</th><th>HMO</th><th>Facility</th><th>State</th><th>LGA</th><th>Diagnosis</th><th>Actions</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td>@r.VisitDate.ToString("dd MMM yyyy HH:mm")</td><td>@r.EnrollmentNumber</td>
+                    <td>@hmos.GetValueOrDefault(r.HmoId)</td><td>@r.Provider?.Name <small class="text-muted">@r.Provider?.Code</small></td><td>@r.State</td><td>@r.LGA</td><td>@r.Diagnosis</td>
+                    <td class="text-nowrap">
+                        <a asp-action="Details" asp-route-id="@r.Id" class="btn btn-sm btn-outline-primary">Details</a>
+                        <a asp-action="Indicators" asp-route-providerId="@r.ProviderId"
+                           asp-route-kpiMonth="@(r.VisitDate.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture))"
+                           class="btn btn-sm btn-outline-success">Facility indicators</a>
+                        @if (canManage)
+                        {
+                            <a asp-action="Edit" asp-route-id="@r.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                            <form method="post" class="d-inline" asp-action="Delete" asp-route-id="@r.Id"
+                                  onsubmit="return confirm('Delete this report and remove it from dashboard totals?')">
+                                <button class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (current > 1)
+    {
+        <a asp-action="Index" asp-route-page="@(current - 1)" asp-route-providerId="@ViewBag.ProviderId" asp-route-number="@ViewBag.Number" asp-route-kpiMonth="@ViewBag.Month">Previous</a>
+    }
+    @if (current * 50 < total)
+    {
+        <a asp-action="Index" asp-route-page="@(current + 1)" asp-route-providerId="@ViewBag.ProviderId" asp-route-number="@ViewBag.Number" asp-route-kpiMonth="@ViewBag.Month">Next</a>
+    }
+</div>

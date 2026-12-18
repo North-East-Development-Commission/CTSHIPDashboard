@@ -38,6 +38,10 @@
         </div>
     }
 
+    @if (ViewBag.IndicatorProviderId is int linkedProviderId)
+    {
+        @await Component.InvokeAsync("FacilityIndicators", new { scope = new CTSHIPDashboard.Services.IndicatorScope(ProviderId: linkedProviderId) })
+    }
     <div class="row g-3 mb-4">
         <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card ct-kpi ct-kpi-green-gold h-100">

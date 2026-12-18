@@ -140,8 +140,8 @@ public class ProvidersController : Controller
             ? await _context.Enrollees.CountAsync(e => e.State == restrictedState)
             : await _context.Enrollees.CountAsync();
         ViewBag.TotalEncounters = !string.IsNullOrWhiteSpace(restrictedState)
-            ? await _context.Encounters.CountAsync(e => e.Enrollee != null && e.Enrollee.State == restrictedState)
-            : await _context.Encounters.CountAsync();
+            ? await _context.VisitMetrics.CountAsync(e => e.State == restrictedState)
+            : await _context.VisitMetrics.CountAsync();
 
         // Death stats
         var totalDeaths = await _context.DeathRegisters.CountAsync(d => !d.IsDeleted && d.Status == DeathRegisterStatus.Audited);
@@ -166,7 +166,7 @@ public class ProvidersController : Controller
                 Level = p.Level,
                 IsActive = p.IsActive,
                 EnrolleeCount = _context.Enrollees.Count(e => e.ProviderId == p.Id),
-                EncounterCount = p.Encounters.Count,
+                EncounterCount = p.Encounters.Count + _context.ReportEncounters.Count(r => r.ProviderId == p.Id),
                 ClaimCount = p.Claims.Count,
                 TotalRevenue = p.Claims.Where(c => c.Status == "Paid").Sum(c => c.Amount),
                 DateRegistered = DateTime.Now
@@ -742,7 +742,7 @@ public class ProvidersController : Controller
             return RedirectToAction("Index", "Home");
         }
 
-        IQueryable<Encounter> encounterQuery = _context.Encounters
+        var encounterQuery = _context.VisitMetrics
             .AsNoTracking()
             .Where(e => e.ProviderId == provider.Id);
         IQueryable<Claim> claimQuery = _context.Claims
@@ -762,7 +762,7 @@ public class ProvidersController : Controller
         int pendingClaims = await claimQuery.CountAsync(c => c.Status == "Submitted" || c.Status == "Approved");
         int paidClaims = await claimQuery.CountAsync(c => c.Status == "Paid");
 
-        List<Encounter> providerEncounters = await encounterQuery
+        List<Encounter> providerEncounters = await _context.Encounters.AsNoTracking().Where(e => e.ProviderId == provider.Id)
             .Include(e => e.Enrollee)
             .Include(e => e.Doctor)
             .OrderByDescending(e => e.VisitDate)
@@ -791,9 +791,7 @@ public class ProvidersController : Controller
             .Take(5)
             .ToList();
 
-        var providerServices = await _context.EncounterServices
-            .AsNoTracking()
-            .Where(x => x.Encounter != null && x.Encounter.ProviderId == provider.Id)
+        var providerServices = await _context.ServicesFor(encounterQuery)
             .GroupBy(x => new { x.ServiceName, x.ServiceSetting })
             .Select(x => new CTSHIPDashboard.Models.ViewModels.ServiceFrequencyViewModel
             {
@@ -809,7 +807,7 @@ public class ProvidersController : Controller
         EncounterDemographicMatrixViewModel encounterDemographicMatrix =
             await EncounterDemographicMatrixService.BuildAsync(
                 _context.Enrollees.AsNoTracking().Where(enrollee => enrollee.ProviderId == provider.Id),
-                _context.Encounters.AsNoTracking().Where(encounter => encounter.ProviderId == provider.Id),
+                encounterQuery,
                 provider.Name,
                 HttpContext.RequestAborted);
 

@@ -59,19 +59,19 @@ namespace CTSHIPDashboard.Controllers
 
             vm.TotalProviders = await _context.Providers.CountAsync();
             vm.ActiveProviders = await _context.Providers.CountAsync(p => p.IsActive);
-            vm.ProvidersWithEncounters = await _context.Encounters
+            vm.ProvidersWithEncounters = await _context.VisitMetrics
                 .Select(e => e.ProviderId)
                 .Distinct()
                 .CountAsync();
             vm.ProviderActivityRate = CalculateRate(vm.ProvidersWithEncounters, vm.TotalProviders);
 
-            vm.TotalEncounters = await _context.Encounters.CountAsync();
-            vm.TotalVisits = vm.TotalEncounters;
-            vm.UniqueServiceUsers = await _context.Encounters
+            vm.TotalEncounters = await _context.VisitMetrics.CountAsync();
+            vm.TotalVisits = await _context.VisitMetrics.Select(e => new { e.EnrolleeId, e.VisitDate.Date }).Distinct().CountAsync();
+            vm.UniqueServiceUsers = await _context.VisitMetrics
                 .Select(e => e.EnrolleeId)
                 .Distinct()
                 .CountAsync();
-            vm.EncounterServicesRecorded = await _context.EncounterServices.CountAsync();
+            vm.EncounterServicesRecorded = await _context.ServicesFor(_context.VisitMetrics).CountAsync();
 
             int utilizationBase = vm.ActiveEnrollees > 0 ? vm.ActiveEnrollees : vm.TotalEnrollees;
             vm.ServiceUtilizationRate = CalculateRate(vm.UniqueServiceUsers, utilizationBase);
@@ -80,7 +80,7 @@ namespace CTSHIPDashboard.Controllers
             vm.ComplaintMetrics = await ComplaintMetricsService.BuildAsync(_context.Complaints);
             vm.EncounterDemographicMatrix = await EncounterDemographicMatrixService.BuildAsync(
                 _context.Enrollees.AsNoTracking(),
-                _context.Encounters.AsNoTracking(),
+                _context.VisitMetrics.AsNoTracking(),
                 "All states",
                 HttpContext.RequestAborted);
             vm.TopServices = await BuildTopServicesAsync(vm);
@@ -125,7 +125,7 @@ namespace CTSHIPDashboard.Controllers
 
         private async Task<List<ServiceFrequencyViewModel>> BuildTopServicesAsync(NHIADashboardViewModel vm)
         {
-            List<ServiceFrequencyViewModel> topServices = await _context.EncounterServices
+            List<ServiceFrequencyViewModel> topServices = await _context.ServicesFor(_context.VisitMetrics)
                 .AsNoTracking()
                 .GroupBy(service => new { service.ServiceName, service.ServiceSetting })
                 .Select(group => new ServiceFrequencyViewModel
@@ -142,7 +142,7 @@ namespace CTSHIPDashboard.Controllers
             int serviceBase = vm.EncounterServicesRecorded;
             if (topServices.Count == 0)
             {
-                topServices = await _context.Encounters
+                topServices = await _context.VisitMetrics
                     .AsNoTracking()
                     .GroupBy(encounter => encounter.ServiceSetting)
                     .Select(group => new ServiceFrequencyViewModel
@@ -203,9 +203,9 @@ namespace CTSHIPDashboard.Controllers
                 .Select(group => new { State = group.Key, Count = group.Count() })
                 .ToListAsync();
 
-            var encounterGroups = await _context.Encounters
+            var encounterGroups = await _context.VisitMetrics
                 .AsNoTracking()
-                .GroupBy(encounter => encounter.Enrollee!.State)
+                .GroupBy(encounter => encounter.State)
                 .Select(group => new
                 {
                     State = group.Key,

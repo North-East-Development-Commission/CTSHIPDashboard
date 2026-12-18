@@ -51,6 +51,11 @@
             </div>
         </div>
     </div>
+    @if (ViewData["IndicatorScope"] is CTSHIPDashboard.Services.IndicatorScope scope)
+    {
+        @await Component.InvokeAsync("FacilityIndicators", new { scope })
+    }
+
 
     <!-- SEARCH & FILTERS -->
     <div class="card border-0 shadow mb-4">

@@ -11,7 +11,7 @@ namespace CTSHIPDashboard.Services
 
         public static async Task<EncounterDemographicMatrixViewModel> BuildAsync(
             IQueryable<Enrollee> enrolleeQuery,
-            IQueryable<Encounter> encounterQuery,
+            IQueryable<CTSHIPDashboard.Data.VisitMetric> encounterQuery,
             string scopeLabel,
             CancellationToken cancellationToken = default)
         {
@@ -187,7 +187,7 @@ namespace CTSHIPDashboard.Services
                 return "PLWD";
             }
 
-            if (isIdp || !string.IsNullOrWhiteSpace(otherVulnerableCategory))
+            if (isIdp || VulnerabilityClassification.HasCategory(otherVulnerableCategory))
             {
                 return "IDP / Other";
             }

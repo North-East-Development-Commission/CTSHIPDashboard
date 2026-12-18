@@ -196,7 +196,7 @@
         <div class="col-xl-4 col-md-6">
             <a asp-controller="Monitoring" asp-action="Index" class="metric-card h-100 d-block">
                 <div class="d-flex justify-content-between gap-3 mb-3">
-                    <div class="metric-label">Service Utilization</div>
+                    <div class="metric-label">Enrollees accessing care (all time)</div>
                     <div class="metric-icon"><i class="bi bi-activity"></i></div>
                 </div>
                 <div class="metric-value text-info">@Model.ServiceUtilizationRate.ToString("N1")%</div>
@@ -223,6 +223,7 @@
         }
     </div>
 
+    @await Component.InvokeAsync("FacilityIndicators", new { scope = new CTSHIPDashboard.Services.IndicatorScope() })
     <partial name="_EncounterDemographicMatrix" model="Model.EncounterDemographicMatrix" />
 
     <div class="row g-4 mb-4">
